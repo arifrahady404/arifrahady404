@@ -1,0 +1,47 @@
+name: Update profile data
+
+on:
+  schedule:
+    - cron: "23 1 * * *" # 08:23 WIB, once a day
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-profile
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Rebuild assets from real GitHub data
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/generate_metrics.py
+
+      - name: Validate assets
+        run: python scripts/optimize_assets.py
+
+      - name: Commit only when something changed
+        run: |
+          git add README.md data assets/charts/metrics.svg assets/animations/observatory.gif assets/animations/collector.gif
+          if git diff --cached --quiet; then
+            echo "Nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: refresh profile data"
+          git push
